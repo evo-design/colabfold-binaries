@@ -44,6 +44,7 @@ move() {
   echo "$sub -> $(git -C "$sub" log --oneline -1)"
   [ "$(git -C "$sub" rev-parse HEAD)" = "$(git -C "$sub" rev-parse "$ref^{commit}")" ] \
     || { echo "$sub is at $(git -C "$sub" rev-parse --short=12 HEAD), not $ref" >&2; exit 1; }
+  git add "$sub"  # stage the new pin, so the repo tests below see it as pinned
 }
 [ -z "$cuda_ref" ] || move cuda "$cuda_ref"
 [ -z "$metal_ref" ] || move metal "$metal_ref"
