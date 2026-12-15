@@ -169,6 +169,42 @@ def test_rfd4p_designs_the_job_twice_alike(site: Path, weights_dir: Path, tmp_pa
     assert (tmp_path / "design1.pdb").read_bytes() == (tmp_path / "design2.pdb").read_bytes()
 
 
+PORT_RUNS = {
+    "af3": [*AF3_FLAGS, "--ligands=ATP", "--out=fold.pdb"],  # a ligand by CCD code, fetched into --ccd-dir
+    "af2": [f"--sequence={SEQUENCE}", "--out=fold.pdb"],
+    "ef2": [f"--sequence={SEQUENCE}", "--out=fold.pdb"],
+    "rfd4p": ["--job=job.json", "--seed=7", "--out=design.pdb"],
+}
+
+
+@pytest.mark.parametrize("port", PORT_RUNS)
+def test_nothing_is_written_outside_the_given_dirs(
+    port: str, site: Path, weights_dir: Path, kind: str, tmp_path: Path
+) -> None:
+    """With --weights-dir, --ccd-dir, XDG_CACHE_HOME and CUDA_CACHE_PATH set, as proto-tools sets them, a run
+    writes nothing under $HOME. The weights already downloaded are linked in, except a whole CCD, which would stand
+    in for --ccd-dir."""
+    home, weights, ccd, cache = (tmp_path / name for name in ("home", "weights", "ccd", "cache"))
+    home.mkdir()
+    weights.mkdir()
+    if weights_dir.is_dir():
+        for entry in weights_dir.iterdir():
+            if entry.name != "ccd":
+                (weights / entry.name).symlink_to(entry)
+    (tmp_path / "job.json").write_text(json.dumps({"contig": "h1:24-24P,l1:5-5P,h2:24-24P", "nsteps": 60}))
+    env = {**os.environ, "HOME": str(home), "XDG_CACHE_HOME": str(cache), "CUDA_CACHE_PATH": str(tmp_path / "cuda")}
+    result = subprocess.run(
+        [str(site / f"colabfold_binaries/bin/cf-{port}"), *PORT_RUNS[port], f"--weights-dir={weights}", f"--ccd-dir={ccd}"],
+        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=1800,
+    )
+    assert result.returncode == 0, f"cf-{port}\n{result.stdout[-2000:]}\n{result.stderr[-2000:]}"
+    assert sorted(str(p.relative_to(home)) for p in home.rglob("*")) == []
+    if port == "af3":
+        assert (ccd / "ATP.cif").is_file()
+    if kind == "metal":
+        assert list(cache.glob(f"localfold/metal/native-{port}-*.specs")), sorted(map(str, cache.rglob("*")))
+
+
 def fresh_weights(weights_dir: Path, into: Path) -> Path:
     """A weights directory that holds the cached Boltz-2 blob but not its decompression, so a fold decompresses it."""
     cached = weights_dir / "af3am-boltz2"

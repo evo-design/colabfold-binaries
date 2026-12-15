@@ -1,0 +1,30 @@
+From 70fa2905c0560d236b269d4fab33a4b47e334a9b Mon Sep 17 00:00:00 2001
+From: proto-tools <noreply@localhost>
+Date: Mon, 14 Dec 2026 19:57:09 -0800
+Subject: [PATCH] core: the Metal specs cache follows XDG_CACHE_HOME, so a host
+ can keep it out of HOME
+
+---
+ core/core.mm | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/core/core.mm b/core/core.mm
+index c61ff5e..bc2df5b 100644
+--- a/core/core.mm
++++ b/core/core.mm
+@@ -309,9 +309,10 @@ void sync() {
+     remember(name, p);
+     return p;
+   }
+-  std::string cacheDir() {
++  std::string cacheDir() {     // $XDG_CACHE_HOME/localfold/metal, else ~/.cache/localfold/metal
++    const char* xdg = getenv("XDG_CACHE_HOME");
+     const char* home = getenv("HOME");
+-    std::string base = std::string(home ? home : "/tmp") + "/.cache";
++    std::string base = xdg && *xdg ? std::string(xdg) : std::string(home ? home : "/tmp") + "/.cache";
+     mkdir(base.c_str(), 0755); mkdir((base + "/localfold").c_str(), 0755); mkdir((base + "/localfold/metal").c_str(), 0755);
+     return base + "/localfold/metal";
+   }
+-- 
+2.54.0 (Apple Git-157)
+

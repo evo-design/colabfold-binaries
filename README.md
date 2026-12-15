@@ -3,14 +3,15 @@
 Prebuilt, pinned builds of [LocalFold](https://github.com/sokrypton/localfold)'s native ports, for Linux with CUDA
 ([`sokrypton/colabfold-cuda`](https://github.com/sokrypton/colabfold-cuda)) and for Apple silicon Macs with Metal
 ([`sokrypton/colabfold-metal`](https://github.com/sokrypton/colabfold-metal)), packaged as the optional
-`colabfold_cuda` and `colabfold_metal` backends of [proto-tools](https://github.com/evo-design/proto-tools)'
-structure prediction and design tools. proto-tools downloads a release tarball and checks it against its SHA-256,
+`colabfold` backend of [proto-tools](https://github.com/evo-design/proto-tools)' structure prediction and design
+tools (its cuda build on Linux, its mps build on a Mac). proto-tools downloads a release tarball and checks it against its SHA-256,
 so its users need neither `nvcc`, Xcode nor a source build.
 
 This repository adds no models and no kernels of its own. It holds:
 
 - `colabfold-cuda/`, `colabfold-metal/`: upstream, as submodules at the pinned commits
-- `patches/cuda/`, `patches/metal/`: the small changes proto-tools needs on top (`0001` in both: `cf-af3 --save-pde`)
+- `patches/cuda/`, `patches/metal/`: the small changes proto-tools needs on top (`0001` in both: `cf-af3 --save-pde`;
+  Metal's `0004` and `0005` keep its files out of `$HOME`, see below)
 - `envs/`, `variants.json`: the pinned toolchain and the targets for each variant
 - `build.sh`, `tests/`: the build and the tests that gate a release
 
@@ -55,6 +56,22 @@ Releases are built and published locally; there is no CI. `release.sh` is the ga
 pinned toolchains, every test tier, and a new version (a released tag is never rebuilt). Each platform is
 built on a machine of its own: the first publishes the release, and each other joins it from a checkout of
 the tag with `release.sh --add-platform`, which adds only a platform the release does not have yet.
+
+## Where the ports write
+
+A host that wants nothing under `$HOME` (proto-tools keeps everything in the tool's own folder) passes:
+
+- `--weights-dir=<dir>`: the weights, downloaded there the first time, and their decompressed copies beside them.
+- `--ccd-dir=<dir>`: the chemical components fetched from the RCSB (Metal's `cf-rfd4p` takes it too: `0005`).
+- `XDG_CACHE_HOME=<dir>`, Metal only: each port's GEMM list, `localfold/metal/native-<port>-<hash>.specs` (`0004`;
+  `~/.cache` otherwise).
+- `CUDA_CACHE_PATH=<dir>`, CUDA only: the driver's JIT cache, written only on a GPU newer than every compiled
+  architecture (`~/.nv/ComputeCache` otherwise).
+
+Temporary inputs go to `/dev/shm` or `/tmp` and are removed at exit. One exception remains: `cf-rfd4p --refold`
+starts `cf-af3` or `cf-af2` without these flags, so its refolds use `~/.cache/localfold` (the call is in
+colabfold-cpp, which no patch may touch). `test_gpu.py` runs every port with an empty `$HOME` and checks it stays
+empty.
 
 ## Credit
 

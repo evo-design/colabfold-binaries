@@ -1,7 +1,7 @@
 # Working on colabfold-binaries
 
 Pinned, tested release tarballs of `sokrypton/colabfold-cuda` (Linux) and `sokrypton/colabfold-metal` (Apple
-silicon) for proto-tools' `colabfold_cuda` and `colabfold_metal` backends. There is
+silicon) for proto-tools' `colabfold` backend (its cuda and mps builds). There is
 no CI: releases are built, tested and published from local machines with `release.sh`, and a released tag is
 never rebuilt (a fix is a new version).
 
