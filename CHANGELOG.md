@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0
+
+- colabfold-cuda `704870d21d4a` (was b3b5187eb624), colabfold-cpp `4e821d1eb3aa`
+- colabfold-metal `f44d58d127ff` (was ddc4bf2b3058), colabfold-cpp `730ffa12d827`
+- Renamed from localfold-binaries: tarballs are `colabfold_binaries-<version>-<variant>-<platform>.tar.gz` and
+  unpack as `<site-packages>/colabfold_binaries/` (not `colabfold/`, the ColabFold package's import name), the
+  manifest records `colabfold_binaries_commit`, the toolchains are `colabfold-build-<variant>` and `build.sh` builds
+  in `/tmp/colabfold-binaries-build/`. Upstream's own names stay: `~/.cache/localfold` and `LOCALFOLD_*`.
+- Upstream since 0.2.0. Both ports: AlphaFold 3's chain-id rule (summary `chain_ids` one entry per chain,
+  `templateIndices: null` for an empty map, crosslinkers regenerated), and zero-churn sampler steps no longer inject
+  noise. CUDA only: AF2 takes up to four independent template slots; rfd4p refuses an unindexed ligand or ion, as
+  upstream does; cf-bioemu2's FP8 is off by default (`--fp8` opts in); colabfold-cpp's structural JSON/CIF
+  boundary, Helico's embedded conformers, `--contacts=mfold`, and CIF connection conventions.
+- The two ports now pin different colabfold-cpp commits (CUDA's descends from Metal's), as their upstreams do.
+- `bump.sh` stages a moved submodule, so its repo tests see the new pin (they failed after every move).
+
 ## 0.2.0
 
 - colabfold-cuda `b3b5187eb624` (unchanged), colabfold-metal `ddc4bf2b3058` (new), colabfold-cpp `f7a6a02f043b` in both
