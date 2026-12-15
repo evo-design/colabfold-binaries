@@ -17,7 +17,7 @@
 - Nothing lands under `$HOME` given `--weights-dir`, `--ccd-dir`, `XDG_CACHE_HOME` (Metal) and `CUDA_CACHE_PATH`
   (CUDA): `patches/metal/0004` puts Metal's GEMM list under `XDG_CACHE_HOME` when it is set (it always wrote to
   `~/.cache/localfold/metal`), and `0005` gives Metal's `cf-rfd4p` CUDA's `--ccd-dir`. A GPU test runs every port
-  with an empty `$HOME` and checks it stays empty; README's "Where the ports write" lists the settings.
+  with an empty `$HOME` and checks it stays empty.
 - `bump.sh` stages a moved submodule, so its repo tests see the new pin (they failed after every move).
 
 ## 0.2.0
