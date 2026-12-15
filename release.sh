@@ -115,6 +115,7 @@ else
 fi
 "$envs/colabfold-build-${variants[0]}/bin/python" -m pytest tests/test_repo.py -q -p no:cacheprovider
 untested=()
+mkdir -p build  # pytest's --basetemp below needs its parent, which a fresh clone lacks
 for v in "${variants[@]}"; do
   tarball="dist/colabfold_binaries-$version-$v-$platform.tar.gz"
   gpu=()
