@@ -2,7 +2,7 @@
 # The compiler is the Xcode command line tools' clang, which conda cannot pin: build.sh records its version, the
 # SDK's and the deployment target in each tarball's manifest.json, and release.sh names them in the release notes.
 # Every version here is pinned: changing one is a new release (see VERSION).
-name: localfold-build-metal
+name: colabfold-build-metal
 channels:
   - conda-forge
 dependencies:

@@ -28,7 +28,7 @@ AF3_FLAGS = ["--model=boltz2", f"--sequence={SEQUENCE}", "--seed=42"]
 
 @pytest.fixture(scope="session")
 def site(unpacked: Path, manifest: dict, kind: str) -> Path:
-    """<site-packages> holding the tarball as localfold/ and, for CUDA, the pinned cuBLAS wheel beside it, as nvidia/
+    """<site-packages> holding the tarball as colabfold_binaries/ and, for CUDA, the pinned cuBLAS wheel beside it, as nvidia/
     (Metal needs nothing beside it: the ports link only the system's libraries)."""
     machine = {"linux-x86_64": "x86_64", "linux-aarch64": "aarch64", "darwin-arm64": "arm64"}[manifest["platform"]]
     assert platform.machine() == machine, f"a {manifest['platform']} tarball cannot run on {platform.machine()}"
@@ -69,7 +69,7 @@ def outputs(pdb: Path) -> dict[str, bytes]:
 @pytest.fixture(scope="session")
 def af3_cold(site: Path, weights_dir: Path, tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[str, bytes]]:
     """The same Boltz-2 fold, cold, with and without --save-pde."""
-    cf_af3 = site / "localfold/bin/cf-af3"
+    cf_af3 = site / "colabfold_binaries/bin/cf-af3"
     work = tmp_path_factory.mktemp("af3")
     run(cf_af3, *AF3_FLAGS, "--out=plain.pdb", cwd=work, weights_dir=weights_dir)
     run(cf_af3, *AF3_FLAGS, "--save-pde", "--out=pde.pdb", cwd=work, weights_dir=weights_dir)
@@ -80,7 +80,7 @@ def test_every_port_starts(site: Path, manifest: dict, kind: str) -> None:
     """Each binary loads: cuBLAS resolves through the rpath and the driver accepts the build, or, on macOS, dyld and
     the kernel's signature check let it run."""
     for port in manifest["ports"]:
-        binary = site / f"localfold/bin/cf-{port}"
+        binary = site / f"colabfold_binaries/bin/cf-{port}"
         # (Metal's cf-rfd4p has no --help: with no arguments it prints its usage and exits 2)
         flags, code = ([], 2) if (kind, port) == ("metal", "rfd4p") else (["--help"], 0)
         result = subprocess.run([str(binary), *flags], capture_output=True, text=True, timeout=120)
@@ -117,7 +117,7 @@ def test_served_fold_matches_the_cold_fold(
     site: Path, weights_dir: Path, af3_cold: dict[str, dict[str, bytes]], tmp_path: Path
 ) -> None:
     """A resident server takes --save-pde per job and writes byte-identical outputs, after another job too."""
-    cf_af3 = site / "localfold/bin/cf-af3"
+    cf_af3 = site / "colabfold_binaries/bin/cf-af3"
     jobs = tmp_path / "jobs"
     jobs.mkdir()
     log = tmp_path / "server.log"
@@ -145,7 +145,7 @@ def test_served_fold_matches_the_cold_fold(
 @pytest.mark.parametrize("port", ["af2", "ef2"])
 def test_port_folds(port: str, site: Path, weights_dir: Path, tmp_path: Path) -> None:
     """The other structure ports fold 6MRR with their default models and write pLDDT in the B-factors."""
-    run(site / f"localfold/bin/cf-{port}", f"--sequence={SEQUENCE}", "--out=fold.pdb",
+    run(site / f"colabfold_binaries/bin/cf-{port}", f"--sequence={SEQUENCE}", "--out=fold.pdb",
         cwd=tmp_path, weights_dir=weights_dir)
     atoms = [line for line in (tmp_path / "fold.pdb").read_text().splitlines() if line.startswith("ATOM")]
     assert len({line[22:26] for line in atoms}) == len(SEQUENCE)
@@ -158,7 +158,7 @@ def test_rfd4p_designs_the_job_twice_alike(site: Path, weights_dir: Path, tmp_pa
     same seed designs the same backbone. The first run fetches the int8 bundle (about 470 MB)."""
     job = tmp_path / "job.json"
     job.write_text(json.dumps({"contig": "h1:24-24P,l1:5-5P,h2:24-24P", "nsteps": 60, "recycleSchedule": "low"}))
-    cf_rfd4p = site / "localfold/bin/cf-rfd4p"
+    cf_rfd4p = site / "colabfold_binaries/bin/cf-rfd4p"
     for k in (1, 2):
         run(cf_rfd4p, f"--job={job}", "--seed=7", f"--out=design{k}.pdb", f"--work-dir={tmp_path / f'work{k}'}",
             cwd=tmp_path, weights_dir=weights_dir)
@@ -209,14 +209,14 @@ def test_af3_decompresses_its_weights_with_the_bundled_libzstd(
     # (LD_LIBRARY_PATH kept: a container finds the driver through it, and DT_RPATH is searched before it anyway)
     env = os.environ | {"LD_DEBUG": "libs"}
     result = subprocess.run(
-        [str(site / "localfold/bin/cf-af3"), *AF3_FLAGS, "--out=fresh.pdb", f"--weights-dir={fresh}"],
+        [str(site / "colabfold_binaries/bin/cf-af3"), *AF3_FLAGS, "--out=fresh.pdb", f"--weights-dir={fresh}"],
         cwd=tmp_path, capture_output=True, text=True, timeout=1800, env=env,
     )
     assert result.returncode == 0, result.stderr[-2000:]
     assert any(p.is_dir() for p in (fresh / cached.name).glob("*.bin.zst.raw")), "the blob was not decompressed"
     loaded = set(re.findall(r"calling init: (\S*libzstd\.so[.\d]*)", result.stderr))
     assert loaded, "libzstd was never loaded"
-    assert {os.path.realpath(p) for p in loaded} == {os.path.realpath(site / "localfold/lib/libzstd.so.1")}, loaded
+    assert {os.path.realpath(p) for p in loaded} == {os.path.realpath(site / "colabfold_binaries/lib/libzstd.so.1")}, loaded
     assert (tmp_path / "fresh.pdb").read_bytes() == af3_cold["plain"]["structure"]
 
 
@@ -228,7 +228,7 @@ def test_af3_decompresses_its_weights_with_no_libzstd(
     fresh = fresh_weights(weights_dir, tmp_path)
     env = os.environ | {"DYLD_PRINT_LIBRARIES": "1"}
     result = subprocess.run(
-        [str(site / "localfold/bin/cf-af3"), *AF3_FLAGS, "--out=fresh.pdb", f"--weights-dir={fresh}"],
+        [str(site / "colabfold_binaries/bin/cf-af3"), *AF3_FLAGS, "--out=fresh.pdb", f"--weights-dir={fresh}"],
         cwd=tmp_path, capture_output=True, text=True, timeout=1800, env=env,
     )
     assert result.returncode == 0, result.stderr[-2000:]

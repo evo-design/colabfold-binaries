@@ -1,11 +1,11 @@
-# localfold-binaries
+# colabfold-binaries
 
 Prebuilt, pinned builds of [LocalFold](https://github.com/sokrypton/localfold)'s native ports, for Linux with CUDA
 ([`sokrypton/colabfold-cuda`](https://github.com/sokrypton/colabfold-cuda)) and for Apple silicon Macs with Metal
 ([`sokrypton/colabfold-metal`](https://github.com/sokrypton/colabfold-metal)), packaged as the optional
-`backend="localfold"` of [proto-tools](https://github.com/evo-design/proto-tools)' structure prediction and
-design tools. proto-tools downloads a release tarball and checks it against its SHA-256, so its users need
-neither `nvcc`, Xcode nor a source build.
+`colabfold_cuda` and `colabfold_metal` backends of [proto-tools](https://github.com/evo-design/proto-tools)'
+structure prediction and design tools. proto-tools downloads a release tarball and checks it against its SHA-256,
+so its users need neither `nvcc`, Xcode nor a source build.
 
 This repository adds no models and no kernels of its own. It holds:
 
@@ -34,13 +34,13 @@ it unpacks, and macOS then stops each binary at its first run for Gatekeeper's p
 `xattr -dr com.apple.quarantine <unpacked dir>`; a binary already stopped once stays stopped, so unpack it again.
 
 Builds are reproducible in their GPU code: two machines building one commit write byte-identical cubins
-(`0002` compiles unsplit, and `build.sh` builds in the fixed `/tmp/localfold-binaries-build/`). The host code
+(`0002` compiles unsplit, and `build.sh` builds in the fixed `/tmp/colabfold-binaries-build/`). The host code
 still differs, since nvcc names its temporary files by process ID, so each release publishes every tarball's
 cubin listing: `bash scripts/cubins.sh <your rebuild>.tar.gz <listing>` checks a rebuild of the tag against it.
 
 ```bash
 conda env create -f envs/build-cu126-linux-x86_64.yml -p <prefix> && conda activate <prefix>
-bash build.sh cu126                                    # dist/localfold-<version>-cu126-linux-x86_64.tar.gz
+bash build.sh cu126                                    # dist/colabfold_binaries-<version>-cu126-linux-x86_64.tar.gz
                                                        # (on a Mac: envs/build-metal-darwin-arm64.yml, bash build.sh metal)
 python -m pytest tests                                 # pins and patches (the env's pinned pytest)
 python -m pytest tests --tarball=dist/<tarball>.tar.gz --gpu   # the tarball, then its binaries on this GPU

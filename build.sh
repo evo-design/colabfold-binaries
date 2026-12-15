@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Build one release tarball of the LocalFold binaries.
+# Build one release tarball of the colabfold-cuda or colabfold-metal binaries.
 #
 #   bash build.sh <variant>          e.g. cu126, cu128, metal (see variants.json)
 #
 # Builds for this machine's platform: linux-x86_64 or linux-aarch64 from colabfold-cuda, inside that variant's
 # toolchain (envs/build-<variant>-<platform>.yml), or darwin-arm64 from colabfold-metal, with the Xcode command
-# line tools. The pinned upstream checkout is copied to /tmp/localfold-binaries-build/<variant>-<platform>/src,
+# line tools. The pinned upstream checkout is copied to /tmp/colabfold-binaries-build/<variant>-<platform>/src,
 # every patch in patches/<cuda|metal>/ is applied to the copy (the submodule itself is never modified), and
 # upstream's build.sh compiles it (for every architecture the variant lists, on CUDA). The result is
-# dist/localfold-<version>-<variant>-<platform>.tar.gz, with a manifest.json recording exactly what went into it.
+# dist/colabfold_binaries-<version>-<variant>-<platform>.tar.gz, with a manifest.json recording exactly what went into it.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 variant="${1:?usage: bash build.sh <variant>  (one of: $(python3 -c 'import json,sys; print(", ".join(json.load(open(sys.argv[1]))["variants"]))' "$here/variants.json"))}"
@@ -17,7 +17,7 @@ case "$(uname -s)-$(uname -m)" in
   Linux-x86_64) platform=linux-x86_64 ;;
   Linux-aarch64) platform=linux-aarch64 ;;
   Darwin-arm64) platform=darwin-arm64 ;;
-  *) echo "no LocalFold build for $(uname -s) $(uname -m)" >&2; exit 1 ;;
+  *) echo "no colabfold-binaries build for $(uname -s) $(uname -m)" >&2; exit 1 ;;
 esac
 # (a platform's source: Linux builds colabfold-cuda's ports, Apple silicon colabfold-metal's)
 case "$platform" in darwin-*) kind=metal ;; *) kind=cuda ;; esac
@@ -52,14 +52,14 @@ fi
 
 # The manifest names this repository's commit, so that commit must be exactly what is built.
 if [ -n "$(git -C "$here" status --porcelain --untracked-files=no)" ]; then
-  echo "localfold-binaries has uncommitted changes: commit them first, the manifest records HEAD" >&2; exit 1
+  echo "colabfold-binaries has uncommitted changes: commit them first, the manifest records HEAD" >&2; exit 1
 fi
 
 src="$here/colabfold-$kind"
 # A fixed directory, the same on every machine, not one under this checkout: nvcc names a unit's
 # internal-linkage device symbols by a hash of the source file's real path (relax_lib's, in cf-af2), so the
 # same commit built from two checkouts would differ in those names. One build at a time per machine.
-fixed=/tmp/localfold-binaries-build
+fixed=/tmp/colabfold-binaries-build
 work="$fixed/$variant-$platform"
 mkdir -p "$fixed" 2>/dev/null || true
 [ -w "$fixed" ] && { [ ! -e "$fixed/.lock" ] || [ -w "$fixed/.lock" ]; } \
@@ -68,7 +68,7 @@ exec 9>"$fixed/.lock"
 # (flock(2) on fd 9, which this shell holds until it exits; macOS has no flock(1), so Python takes it there)
 if command -v flock >/dev/null; then lock() { flock -n 9; }
 else lock() { python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null; }; fi
-lock || { echo "another localfold-binaries build is running on this machine ($fixed)" >&2; exit 1; }
+lock || { echo "another colabfold-binaries build is running on this machine ($fixed)" >&2; exit 1; }
 if [ "$kind" = cuda ]; then
   # The toolchain through a fixed path too: for sm_100 and newer, nvlink records its command line in the
   # fatbin, -L paths that nvcc derives from the path it was run as (it does not resolve symlinks). Run from the
@@ -87,7 +87,7 @@ else
   bash "$work/src/build.sh" featurise $ports
 fi
 
-name="localfold-$version-$variant-$platform"
+name="colabfold_binaries-$version-$variant-$platform"
 stage="$work/$name"
 mkdir -p "$stage/bin" "$stage/cpp/featurise"
 for port in $ports; do cp "$work/src/cf-$port" "$stage/bin/"; done
@@ -100,7 +100,7 @@ if [ "$kind" = cuda ]; then
   mkdir -p "$stage/lib"
   # The C++ runtime the binaries were built against (newer than most hosts'), bundled beside them, and an
   # exact search path: lib/ first, then pip's nvidia-cublas-cu12, since a tarball is unpacked as
-  # <site-packages>/localfold/ beside <site-packages>/nvidia/cublas/lib. DT_RPATH (--force-rpath), not
+  # <site-packages>/colabfold_binaries/ beside <site-packages>/nvidia/cublas/lib. DT_RPATH (--force-rpath), not
   # DT_RUNPATH, so an older cuBLAS on the caller's LD_LIBRARY_PATH cannot shadow the pinned one. Setting it
   # here also drops the build environment's own lib/, which the conda linker adds.
   toolchain_lib="$(cd "$(dirname "$(command -v nvcc)")/../lib" && pwd)"
@@ -144,7 +144,7 @@ manifest = {
     **spec["platforms"][platform],
     f"colabfold_{kind}_commit": git("-C", f"colabfold-{kind}", "rev-parse", "HEAD"),
     "colabfold_cpp_commit": git("-C", f"colabfold-{kind}/cpp", "rev-parse", "HEAD"),
-    "localfold_binaries_commit": git("rev-parse", "HEAD"),
+    "colabfold_binaries_commit": git("rev-parse", "HEAD"),
     "patches": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((here / "patches" / kind).glob("*.patch"))},
     "toolchain": toolchain,
 }

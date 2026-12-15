@@ -8,7 +8,7 @@
 #     git checkout v<X.Y.Z> && git show origin/main:release.sh > /tmp/release.sh && bash /tmp/release.sh --add-platform ...
 #   (with --add-platform the checkout is the one in the current directory, so the tag's own build and tests run).
 #
-#   --envs=<dir>     holds each variant's toolchain as <dir>/localfold-build-<variant> (envs/build-<variant>-<platform>.yml)
+#   --envs=<dir>     holds each variant's toolchain as <dir>/colabfold-build-<variant> (envs/build-<variant>-<platform>.yml)
 #   --add-platform   a release is built on one platform; each other platform joins it from a machine of its own,
 #                    checked out at the release's tag. Only a platform the release does not have yet: nothing is
 #                    ever replaced.
@@ -73,7 +73,7 @@ bad="$(git submodule status --recursive | grep -v '^ ' || true)"
 commit="$(git rev-parse HEAD)"
 
 for v in "${variants[@]}"; do
-  prefix="$envs/localfold-build-$v"
+  prefix="$envs/colabfold-build-$v"
   # 2. The toolchain on disk is the one the env file pins.
   python3 - "envs/build-$v-$platform.yml" "$prefix" <<'EOF'
 import json, pathlib, re, sys
@@ -92,10 +92,10 @@ if wrong:
     sys.exit(f"{prefix} is not {spec}: " + ", ".join(f"{n} {h} (want {w})" for n, (w, h) in wrong.items()))
 EOF
   # 3. Built from this commit.
-  tarball="dist/localfold-$version-$v-$platform.tar.gz"
+  tarball="dist/colabfold_binaries-$version-$v-$platform.tar.gz"
   built=""
   [ -f "$tarball" ] && built="$(tar -xzOf "$tarball" "$(basename "$tarball" .tar.gz)/manifest.json" \
-    | python3 -c 'import json,sys; print(json.load(sys.stdin)["localfold_binaries_commit"])')"
+    | python3 -c 'import json,sys; print(json.load(sys.stdin)["colabfold_binaries_commit"])')"
   if [ "$built" = "$commit" ]; then
     echo "$v: $tarball is from this commit, kept"
   else
@@ -113,10 +113,10 @@ else
   gpu_name="$(system_profiler SPDisplaysDataType 2>/dev/null | awk -F': ' '/Chipset Model/ {print $2; exit}')"
   system_profiler SPDisplaysDataType 2>/dev/null | grep -q 'Metal Support' || gpu_name=""
 fi
-"$envs/localfold-build-${variants[0]}/bin/python" -m pytest tests/test_repo.py -q -p no:cacheprovider
+"$envs/colabfold-build-${variants[0]}/bin/python" -m pytest tests/test_repo.py -q -p no:cacheprovider
 untested=()
 for v in "${variants[@]}"; do
-  tarball="dist/localfold-$version-$v-$platform.tar.gz"
+  tarball="dist/colabfold_binaries-$version-$v-$platform.tar.gz"
   gpu=()
   if [ "$kind" = cuda ]; then
     min_driver="$(python3 -c "import json; print(json.load(open('variants.json'))['variants']['$v']['min_driver'])")"
@@ -124,20 +124,20 @@ for v in "${variants[@]}"; do
   elif [ -n "$gpu_name" ]; then gpu=(--gpu); fi
   [ ${#gpu[@]} -gt 0 ] || untested+=("$v")
   echo "$v: tarball checks${gpu[*]:+ and GPU checks}"
-  PATH="$envs/localfold-build-$v/bin:$PATH" "$envs/localfold-build-$v/bin/python" -m pytest tests -q -p no:cacheprovider \
+  PATH="$envs/colabfold-build-$v/bin:$PATH" "$envs/colabfold-build-$v/bin/python" -m pytest tests -q -p no:cacheprovider \
     --basetemp="build/release-$v" --tarball="$tarball" ${gpu[@]+"${gpu[@]}"}
 done
 
 # 5. Publish.
 # (one sums file a platform: a release gains each platform from the machine that builds it)
-(cd dist && sha256 localfold-"$version"-*-"$platform".tar.gz > "SHA256SUMS-$platform.txt" && cat "SHA256SUMS-$platform.txt")
-assets=(dist/localfold-"$version"-*-"$platform".tar.gz "dist/SHA256SUMS-$platform.txt")
+(cd dist && sha256 colabfold_binaries-"$version"-*-"$platform".tar.gz > "SHA256SUMS-$platform.txt" && cat "SHA256SUMS-$platform.txt")
+assets=(dist/colabfold_binaries-"$version"-*-"$platform".tar.gz "dist/SHA256SUMS-$platform.txt")
 if [ "$kind" = cuda ]; then
   # Each tarball's GPU code, cubin by cubin: what a rebuild of this tag on another machine must match
   # (bash scripts/cubins.sh <rebuilt tarball> <listing>), since the tarballs' own checksums never can.
   for v in "${variants[@]}"; do
-    t="dist/localfold-$version-$v-$platform.tar.gz"
-    PATH="$envs/localfold-build-$v/bin:$PATH" bash scripts/cubins.sh "$t" > "$t.cubins.txt"
+    t="dist/colabfold_binaries-$version-$v-$platform.tar.gz"
+    PATH="$envs/colabfold-build-$v/bin:$PATH" bash scripts/cubins.sh "$t" > "$t.cubins.txt"
     echo "$t: $(wc -l < "$t.cubins.txt") cubins listed"
     assets+=("$t.cubins.txt")
   done
@@ -145,7 +145,7 @@ if [ "$kind" = cuda ]; then
   floor="this machine's driver is below their floor"
 else
   # Xcode is not pinned by an env file: the release names the clang and SDK the manifest records.
-  toolchain="$(tar -xzOf "dist/localfold-$version-${variants[0]}-$platform.tar.gz" "localfold-$version-${variants[0]}-$platform/manifest.json" \
+  toolchain="$(tar -xzOf "dist/colabfold_binaries-$version-${variants[0]}-$platform.tar.gz" "colabfold_binaries-$version-${variants[0]}-$platform/manifest.json" \
     | python3 -c 'import json,sys; t=json.load(sys.stdin)["toolchain"]; print("{clang}, macOS SDK {sdk}, deployment target {deployment_target}".format(**t))')"
   provenance="on ${gpu_name:-no Apple GPU} (macOS $(sw_vers -productVersion)), with $toolchain"
   floor="this machine has no Metal device"
@@ -157,7 +157,7 @@ notes="$(mktemp)"
   echo "$platform: built and tested from \`${commit:0:12}\` $provenance."
   [ ${#untested[@]} = 0 ] || echo "$platform: not run on a GPU before release ($floor): ${untested[*]}."
   echo
-  echo "Unpack a tarball as \`<site-packages>/localfold/\`: a CUDA variant's beside its \`nvidia-cublas-cu12\` (see each \`manifest.json\`), a Metal one's with nothing beside it. The ports are Sergey Ovchinnikov's ([colabfold-cuda](https://github.com/sokrypton/colabfold-cuda), [colabfold-metal](https://github.com/sokrypton/colabfold-metal)), under the Beerware licence each tarball ships. No model weights are included: they download on first use and keep their authors' terms."
+  echo "Unpack a tarball as \`<site-packages>/colabfold_binaries/\`: a CUDA variant's beside its \`nvidia-cublas-cu12\` (see each \`manifest.json\`), a Metal one's with nothing beside it. The ports are Sergey Ovchinnikov's ([colabfold-cuda](https://github.com/sokrypton/colabfold-cuda), [colabfold-metal](https://github.com/sokrypton/colabfold-metal)), under the Beerware licence each tarball ships. No model weights are included: they download on first use and keep their authors' terms."
 } > "$notes"
 if [ "$add" = 1 ]; then
   # The release's notes gain this platform's provenance lines; its own text is kept.
@@ -171,7 +171,7 @@ if [ "$add" = 1 ]; then
 fi
 echo "---- release notes ----"; cat "$notes"; echo "-----------------------"
 if [ "$dry_run" = 1 ]; then echo "dry run: not tagging or publishing $tag"; exit 0; fi
-git tag -a "$tag" -m "localfold-binaries $version" "$commit"
+git tag -a "$tag" -m "colabfold-binaries $version" "$commit"
 git push origin "$tag"
 gh release create "$tag" --title "$tag" --notes-file "$notes" --verify-tag "${assets[@]}"
 echo "released $tag"

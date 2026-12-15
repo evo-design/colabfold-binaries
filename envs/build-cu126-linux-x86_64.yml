@@ -1,6 +1,6 @@
 # Build toolchain for the cu126 variant (NVIDIA driver 525-569). Every version is pinned:
 # changing one is a new release (see VERSION).
-name: localfold-build-cu126
+name: colabfold-build-cu126
 channels:
   - conda-forge
 dependencies:

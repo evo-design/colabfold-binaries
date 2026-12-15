@@ -28,12 +28,12 @@ def checked_out(kind: str) -> bool:
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
-    parser.addoption("--tarball", default=None, help="a dist/localfold-*.tar.gz to check")
+    parser.addoption("--tarball", default=None, help="a dist/colabfold_binaries-*.tar.gz to check")
     parser.addoption("--gpu", action="store_true", help="run the tarball's binaries on this machine's GPU")
     parser.addoption(
         "--weights-dir",
         default=str(Path.home() / ".cache" / "localfold"),
-        help="where GPU tests keep the LocalFold weights (downloaded when absent)",
+        help="where GPU tests keep the ports' weights, upstream's default cache (downloaded when absent)",
     )
 
 
@@ -64,13 +64,13 @@ def tarball_path(request: pytest.FixtureRequest) -> Path:
 
 @pytest.fixture(scope="session")
 def unpacked(tarball_path: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The tarball unpacked as proto-tools installs it: ``<site-packages>/localfold/``."""
+    """The tarball unpacked as proto-tools installs it: ``<site-packages>/colabfold_binaries/``."""
     site = tmp_path_factory.mktemp("site-packages")
     with tarfile.open(tarball_path) as tar:
         (top,) = {Path(m.name).parts[0] for m in tar.getmembers()}
         tar.extractall(site, filter="tar")
-    (site / top).rename(site / "localfold")
-    return site / "localfold"
+    (site / top).rename(site / "colabfold_binaries")
+    return site / "colabfold_binaries"
 
 
 @pytest.fixture(scope="session")

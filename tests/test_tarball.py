@@ -37,7 +37,7 @@ def test_checksum_file_matches(tarball_path: Path, manifest: dict) -> None:
 
 
 def test_name_matches_manifest(tarball_path: Path, manifest: dict) -> None:
-    expected = f"localfold-{manifest['version']}-{manifest['variant']}-{manifest['platform']}.tar.gz"
+    expected = f"colabfold_binaries-{manifest['version']}-{manifest['variant']}-{manifest['platform']}.tar.gz"
     assert tarball_path.name == expected
 
 
@@ -222,7 +222,7 @@ def test_carries_no_path_from_the_build_machine(unpacked: Path) -> None:
     PERSONAL_PATH (a release is built where its tests run, so the first catches what the second misses).
 
     nvlink records its -L paths in the fatbin for sm_100 and newer, so build.sh runs the toolchain through
-    the fixed /tmp/localfold-binaries-build/toolchain-<variant>-<platform>; those must be the only ones.
+    the fixed /tmp/colabfold-binaries-build/toolchain-<variant>-<platform>; those must be the only ones.
     """
     machine = {str(Path.home()), sys.prefix, os.path.realpath(sys.prefix), str(ROOT), os.path.realpath(ROOT)}
     machine = {p.encode() for p in machine if len(p) > 4}
@@ -235,7 +235,7 @@ def test_carries_no_path_from_the_build_machine(unpacked: Path) -> None:
             assert not personal, f"{path.relative_to(unpacked)} carries {personal[:5]}"
             for flags in re.findall(rb"-L (\S+) -cpu-arch", data):
                 for where in flags.decode().split(","):
-                    assert where.startswith("/tmp/localfold-binaries-build/toolchain-"), f"{path.name}: -L {where}"
+                    assert where.startswith("/tmp/colabfold-binaries-build/toolchain-"), f"{path.name}: -L {where}"
 
 
 # ---- darwin-arm64 (colabfold-metal)

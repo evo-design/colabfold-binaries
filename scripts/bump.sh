@@ -77,5 +77,5 @@ cat <<EOF
 v$version is staged (nothing committed). Next:
   1. Replace the TODO in CHANGELOG.md's top entry with what changed.
   2. git add -A && git commit && git push origin HEAD:main
-  3. bash release.sh --envs=<dir holding localfold-build-<variant>>   (on each platform's build machine)
+  3. bash release.sh --envs=<dir holding colabfold-build-<variant>>   (on each platform's build machine)
 EOF

@@ -1,7 +1,7 @@
-# Working on localfold-binaries
+# Working on colabfold-binaries
 
 Pinned, tested release tarballs of `sokrypton/colabfold-cuda` (Linux) and `sokrypton/colabfold-metal` (Apple
-silicon) for proto-tools' `backend="localfold"`. There is
+silicon) for proto-tools' `colabfold_cuda` and `colabfold_metal` backends. There is
 no CI: releases are built, tested and published from local machines with `release.sh`, and a released tag is
 never rebuilt (a fix is a new version).
 
@@ -11,7 +11,7 @@ never rebuilt (a fix is a new version).
 bash scripts/bump.sh <X.Y.Z> [--colabfold-cuda=<ref>] [--colabfold-metal=<ref>] --python=<env>/bin/python   # pins, patches, VERSION, CHANGELOG
 # replace the TODO in CHANGELOG.md's top entry, then:
 git add -A && git commit -m "<X.Y.Z>: <what changed>" && git push origin HEAD:main
-bash release.sh --envs=<dir holding localfold-build-<variant>>   # build, test, tag, publish
+bash release.sh --envs=<dir holding colabfold-build-<variant>>   # build, test, tag, publish
 ```
 
 - `bump.sh` refuses a dirty tree or an old version, moves the submodule if asked, proves every patch still
@@ -22,7 +22,7 @@ bash release.sh --envs=<dir holding localfold-build-<variant>>   # build, test, 
   `git checkout v<X.Y.Z> && git show origin/main:release.sh > /tmp/release.sh && bash /tmp/release.sh --envs=<dir> --add-platform`
   (`--dry-run` first). It uploads that platform's tarballs, listings and sums and appends its provenance line
   to the notes; it refuses a platform the release already has.
-- Toolchains: `conda env create -f envs/build-<variant>-<platform>.yml -p <dir>/localfold-build-<variant>`.
+- Toolchains: `conda env create -f envs/build-<variant>-<platform>.yml -p <dir>/colabfold-build-<variant>`.
 
 ## Patches
 
@@ -38,9 +38,9 @@ regenerate the patch with `git diff` from that tree. Every patch's added lines m
 - **Nothing personal ships.** No tarball file and no tracked file may carry a user's or cluster's path
   (`PERSONAL_PATH` in `tests/test_tarball.py`), nor the build machine's home, toolchain or checkout. nvlink
   records its `-L` paths for `sm_100`+, which is why `build.sh` runs the toolchain through
-  `/tmp/localfold-binaries-build/toolchain-<variant>-<platform>`.
+  `/tmp/colabfold-binaries-build/toolchain-<variant>-<platform>`.
 - **Reproducible GPU code.** Two machines building one commit write byte-identical cubins: `0002` compiles
-  unsplit, and `build.sh` builds in the fixed `/tmp/localfold-binaries-build/`. The host code differs, so
+  unsplit, and `build.sh` builds in the fixed `/tmp/colabfold-binaries-build/`. The host code differs, so
   compare with `bash scripts/cubins.sh <tarball> <tarball or .cubins.txt>`, never by the tarball's checksum.
 - **Self-contained.** A host needs glibc 2.28 and the NVIDIA driver only: `lib/` bundles libstdc++, libgcc_s
   and libzstd, and DT_RPATH is exactly `$ORIGIN/../lib:$ORIGIN/../../nvidia/cublas/lib`.
