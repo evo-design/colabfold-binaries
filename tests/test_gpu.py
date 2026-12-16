@@ -118,7 +118,7 @@ def test_served_fold_matches_the_cold_fold(
 ) -> None:
     """A resident server takes --save-pde per job and writes byte-identical outputs, after another job too.
 
-    A flag no served fold reads fails that job by name, on both ports, and the server folds the next one.
+    A flag no served fold reads fails that job by name, on CUDA and on Metal, and the server folds the next one.
     """
     cf_af3 = site / "colabfold_binaries/bin/cf-af3"
     jobs = tmp_path / "jobs"
