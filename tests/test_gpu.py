@@ -116,7 +116,10 @@ def test_save_pde_changes_nothing_else(af3_cold: dict[str, dict[str, bytes]]) ->
 def test_served_fold_matches_the_cold_fold(
     site: Path, weights_dir: Path, af3_cold: dict[str, dict[str, bytes]], tmp_path: Path
 ) -> None:
-    """A resident server takes --save-pde per job and writes byte-identical outputs, after another job too."""
+    """A resident server takes --save-pde per job and writes byte-identical outputs, after another job too.
+
+    A flag no served fold reads fails that job by name, on both ports, and the server folds the next one.
+    """
     cf_af3 = site / "colabfold_binaries/bin/cf-af3"
     jobs = tmp_path / "jobs"
     jobs.mkdir()
@@ -134,6 +137,12 @@ def test_served_fold_matches_the_cold_fold(
             time.sleep(0.1)
         client = [f"--server={jobs}", f"--sequence={SEQUENCE}", "--seed=42"]
         run(cf_af3, *client, "--out=first.pdb", cwd=tmp_path, weights_dir=weights_dir)
+        refused = subprocess.run(
+            [str(cf_af3), *client, "--not-a-flag=1", "--out=refused.pdb", f"--weights-dir={weights_dir}"],
+            cwd=tmp_path, capture_output=True, text=True, timeout=600,
+        )
+        assert refused.returncode != 0 and not (tmp_path / "refused.pdb").exists()
+        assert "--not-a-flag=1: not a flag a served fold takes" in refused.stdout + refused.stderr
         run(cf_af3, *client, "--save-pde", "--out=warm.pdb", cwd=tmp_path, weights_dir=weights_dir)
     finally:
         server.terminate()
