@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1
+
+- colabfold-cuda `704870d21d4a` (unchanged), colabfold-cpp `4e821d1eb3aa`
+- colabfold-metal `f44d58d127ff` (unchanged), colabfold-cpp `730ffa12d827`
+- Metal only: a served fold (`--server=<dir>`) refuses a job flag it does not read, by name, as CUDA's does
+  (`patches/metal/0006`, in `cf-af3`, `cf-af2` and `cf-ef2`). It folded as though the flag were not there, so a
+  setting Metal lacks was dropped without a word. The job fails and the server stays up. The served-fold GPU
+  test hands a server an unknown flag on both ports.
+
 ## 0.3.0
 
 - colabfold-cuda `704870d21d4a` (was b3b5187eb624), colabfold-cpp `4e821d1eb3aa`
