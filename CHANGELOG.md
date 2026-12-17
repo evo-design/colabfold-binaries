@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.2
+
+- colabfold-cuda `704870d21d4a` (unchanged), colabfold-cpp `4e821d1eb3aa`
+- colabfold-metal `f44d58d127ff` (unchanged), colabfold-cpp `730ffa12d827`
+- Boltz-2 only, both ports: the paired block's query row takes no pairing key (`patches/cuda/0003`,
+  `patches/metal/0007`, in colabfold-cpp's `boltz_pool.h`). Boltz-2's own MSA step keys it 0, and its pairing
+  then lays the query out a second time as a paired row under the query row every fold already has. A paired
+  chain now holds the query once. IntelliFold-2, which shares the function, is unchanged.
+- A patch may now touch `cpp/` when it touches nothing else and its counterpart on the other side changes the
+  same lines (tested).
+
 ## 0.3.1
 
 - colabfold-cuda `704870d21d4a` (unchanged), colabfold-cpp `4e821d1eb3aa`
