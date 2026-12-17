@@ -85,12 +85,28 @@ def test_metal_build_is_portable(variants: dict[str, dict], tmp_path: Path) -> N
     assert "os.path.relpath(f, root)" in build and "/metal/" not in build
 
 
-def test_patches_leave_the_shared_cpp_tree_alone() -> None:
-    """cpp/ is colabfold-cpp, shared byte for byte by colabfold-cuda and colabfold-metal: no patch touches it."""
+def test_a_patch_to_the_shared_cpp_tree_is_the_same_on_both_sides() -> None:
+    """cpp/ is colabfold-cpp, which both ports build from: a patch to it changes the same lines in each."""
+
+    def cpp_changes(patch: Path) -> list[str]:
+        changed, in_cpp = [], False
+        for line in patch.read_text().splitlines():
+            if line.startswith("+++ b/"):
+                in_cpp = line.startswith("+++ b/cpp/")
+            elif in_cpp and line[:1] in "+-" and not line.startswith("--- "):
+                changed.append(line)
+        return changed
+
     for patch in (ROOT / "patches").glob("*/*.patch"):
         touched = re.findall(r"^\+\+\+ b/(\S+)", patch.read_text(), flags=re.M)
         assert touched, f"{patch.name} touches no file"
-        assert not [t for t in touched if t.startswith("cpp/")], f"{patch.name} edits cpp/: {touched}"
+        if not (changes := cpp_changes(patch)):
+            continue
+        assert all(t.startswith("cpp/") for t in touched), f"{patch.name} edits cpp/ and a port: {touched}"
+        other = "metal" if patch.parent.name == "cuda" else "cuda"
+        twins = [p for p in (ROOT / "patches" / other).glob("*.patch") if p.name[5:] == patch.name[5:]]
+        assert len(twins) == 1, f"{patch.name} edits cpp/ and has no counterpart in patches/{other}/"
+        assert cpp_changes(twins[0]) == changes, f"{patch.name} and {twins[0].name} change cpp/ differently"
 
 
 VARIANTS = json.loads((ROOT / "variants.json").read_text())["variants"]

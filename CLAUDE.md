@@ -30,8 +30,9 @@ Changes to upstream live in `patches/<cuda|metal>/NNNN-*.patch`, applied to a st
 (`scripts/stage_source.sh <cuda|metal> <dest>`); the submodules are never edited (a test enforces it). When
 `bump.sh` reports a patch no longer applies: stage the new upstream without it, re-make the change there, and
 regenerate the patch with `git diff` from that tree. Every patch's added lines must appear in the staged tree
-(tested), and none may touch `cpp/`, which is colabfold-cpp, shared by both upstreams. A change both ports need
-(`--save-pde`) is one patch a side, with the same name and the same output.
+(tested). `cpp/` is colabfold-cpp, which both ports build from: a patch to it touches nothing else and has a
+counterpart of the same name on the other side that changes the same lines (tested). A change both ports need
+in their own code (`--save-pde`) is one patch a side, with the same name and the same output.
 
 ## What must stay true (each is a test)
 

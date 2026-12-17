@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: proto-tools <noreply@localhost>
+Date: Wed, 16 Dec 2026 20:00:00 -0800
+Subject: [PATCH] boltz2: the paired block's query row takes no pairing key
+
+---
+diff --git a/cpp/featurise/af3_export.h b/cpp/featurise/af3_export.h
+index fb582b0..c58dcbd 100644
+--- a/cpp/featurise/af3_export.h
++++ b/cpp/featurise/af3_export.h
+@@ -1039,7 +1039,7 @@ inline Af3Export exportAf3(const Args& args) {
+     for (size_t c = 0; c < seqs.size(); ++c) {
+       const bool protein = (c < o.chainKinds.size() ? o.chainKinds[c] : "protein") == "protein";
+       const std::string up = c < U.size() ? U[c] : "", pp = c < P.size() ? P[c] : "";
+-      if (protein && (!up.empty() || !pp.empty())) msas[c] = boltzChainMsa(pp, up, if2Msa ? 16384 : 8192);
++      if (protein && (!up.empty() || !pp.empty())) msas[c] = boltzChainMsa(pp, up, if2Msa ? 16384 : 8192, if2Msa);
+     }
+     applyBoltzMsa(batch, msas, if2Msa);
+   }
+diff --git a/cpp/featurise/boltz_pool.h b/cpp/featurise/boltz_pool.h
+index 5bc4ef3..4e7757a 100644
+--- a/cpp/featurise/boltz_pool.h
++++ b/cpp/featurise/boltz_pool.h
+@@ -36,14 +36,17 @@ struct BoltzSeq { int key; std::vector<int> tokens, deletions; };
+ 
+ // one chain's sequences as parse_csv leaves them, from its paired and unpaired a3m (compute_msa's CSV, then parse_csv)
+ // (maxSeqs: parse_csv's --max_msa_seqs - Boltz-2's 8,192, IntelliFold-2's run_intellifold.py 16,384)
+-inline std::vector<BoltzSeq> boltzChainMsa(const std::string& paired, const std::string& unpaired, size_t maxSeqs = 8192) {
++// keyQuery false: the paired block's query row takes no key, so it is not laid out again as a paired row under the
++// query row every fold already has (compute_msa keys it 0, and the pairing then repeats the query)
++inline std::vector<BoltzSeq> boltzChainMsa(const std::string& paired, const std::string& unpaired, size_t maxSeqs = 8192,
++                                           bool keyQuery = true) {
+   auto P = chaiFasta(paired), U = chaiFasta(unpaired);
+   if (P.size() > 8192) P.resize(8192);
+   std::vector<std::pair<int, std::string>> csv;     // (key, sequence)
+   for (size_t i = 0; i < P.size(); ++i) {
+     bool gaps = true;
+     for (char c : P[i].second) if (c != '-') { gaps = false; break; }
+-    if (!gaps) csv.push_back({(int)i, P[i].second});
++    if (!gaps) csv.push_back({i == 0 && !keyQuery ? -1 : (int)i, P[i].second});
+   }
+   const size_t havePaired = csv.size();
+   std::vector<std::string> un;
