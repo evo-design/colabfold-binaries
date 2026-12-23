@@ -60,15 +60,24 @@ def test_device_code_does_not_depend_on_the_build_machine(tmp_path: Path) -> Non
     """Two machines building one commit get byte-identical cubins, which needs two things.
 
     nvcc --split-compile 0 splits a module by the host's thread count (two DGX Sparks then disagreed in 15
-    of 60 cubins), so the staged build compiles unsplit; and nvcc hashes a source file's real path into its
+    of 60 cubins), so the staged build compiles unsplit (upstream's own default since colabfold-cuda #110,
+    which is why no patch of ours sets it); and nvcc hashes a source file's real path into its
     internal-linkage symbols (relax_lib's, in cf-af2), so the build runs in one fixed directory.
     """
     dest = tmp_path / "src"
     subprocess.run(["bash", str(ROOT / "scripts/stage_source.sh"), "cuda", str(dest)], check=True, capture_output=True)
-    nvcc_lines = [line for line in (dest / "build.sh").read_text().splitlines() if re.search(r"\bnvcc -O", line)]
-    assert nvcc_lines, "upstream's compile lines moved: recheck patches/cuda/0002"
-    assert all("--split-compile 1" in line for line in nvcc_lines), nvcc_lines
-    assert not re.search(r"--split-compile (?!1\b)", (dest / "build.sh").read_text())
+    staged = (dest / "build.sh").read_text()
+    nvcc_lines = [line for line in staged.splitlines() if re.search(r"\bnvcc -O", line)]
+    assert nvcc_lines, "upstream's compile lines moved: recheck how the staged build splits a module"
+    split = [re.search(r"--split-compile (\S+)", line) for line in nvcc_lines]
+    assert all(split), nvcc_lines
+    for line, m in zip(nvcc_lines, split):
+        value = m.group(1)
+        if value.startswith("$"):     # upstream compiles with a variable, which must default to one piece
+            name = value.lstrip("${").rstrip("}")
+            assert re.search(rf"^{name}=1$", staged, flags=re.M), f"{name} does not default to 1"
+        else:
+            assert value == "1", line
     build = (ROOT / "build.sh").read_text()
     assert re.search(r"^fixed=/[^$\s]+$", build, flags=re.M), "the build directory must be a fixed absolute path"
     assert re.search(r'^work="\$fixed/\$variant-\$platform"$', build, flags=re.M)

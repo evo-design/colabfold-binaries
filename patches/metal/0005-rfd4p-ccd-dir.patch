@@ -1,4 +1,4 @@
-From 3d76b9ee055138d78bd4dac34f823024981fa384 Mon Sep 17 00:00:00 2001
+From 283095811b0109182549cbc2ba8ba96946b89b16 Mon Sep 17 00:00:00 2001
 From: proto-tools <noreply@localhost>
 Date: Mon, 14 Dec 2026 19:57:09 -0800
 Subject: [PATCH] rfd4p: take --ccd-dir, as cuda/rfd4p does
@@ -8,12 +8,12 @@ Subject: [PATCH] rfd4p: take --ccd-dir, as cuda/rfd4p does
  1 file changed, 5 insertions(+), 1 deletion(-)
 
 diff --git a/rfd4p/main.mm b/rfd4p/main.mm
-index cee699b..486ad22 100644
+index fe6ec70..a000f89 100644
 --- a/rfd4p/main.mm
 +++ b/rfd4p/main.mm
 @@ -602,6 +602,10 @@ int main(int argc, char** argv) {
-     if (!strncmp(a, "--bundle=", 9)) bundle = a + 9;
-     else if (!strncmp(a, "--int8=", 7)) bundle = a + 7;          // (cuda/rfd4p's name for the published bundle)
+     const char* a = argv[i];
+     if (!strncmp(a, "--weights=", 10)) bundle = a + 10;          // af3-any-model's rfd4p/
      else if (!strncmp(a, "--weights-dir=", 14)) weightsDir = a + 14;
 +    else if (!strncmp(a, "--ccd-dir=", 10)) {      // (where a structure's components fetched from the RCSB are cached)
 +      if (!a[10]) { fprintf(stderr, "--ccd-dir= names no directory\n"); return 1; }
@@ -22,15 +22,12 @@ index cee699b..486ad22 100644
      else if (!strncmp(a, "--oracle=", 9)) oracle = a + 9;
      else if (!strncmp(a, "--encoder=", 10)) encDir = a + 10;
      else if (!strncmp(a, "--gen=", 6)) genDir = a + 6;
-@@ -730,7 +734,7 @@ int main(int argc, char** argv) {
+@@ -706,7 +710,7 @@ int main(int argc, char** argv) {
    }
  
    if (input.empty() || bundle.empty()) {
--    fprintf(stderr, "usage: cf-rfd4p --job=<spec.json|.yaml> [--bundle=<model-rfd4p-int8>] [--weights-dir=<dir>] [--out=design.pdb|.cif]\n"
-+    fprintf(stderr, "usage: cf-rfd4p --job=<spec.json|.yaml> [--bundle=<model-rfd4p-int8>] [--weights-dir=<dir>] [--ccd-dir=<dir>] [--out=design.pdb|.cif]\n"
+-    fprintf(stderr, "usage: cf-rfd4p --job=<spec.json|.yaml> [--weights=<dir>] [--weights-dir=<dir>] [--out=design.pdb|.cif]\n"
++    fprintf(stderr, "usage: cf-rfd4p --job=<spec.json|.yaml> [--weights=<dir>] [--weights-dir=<dir>] [--ccd-dir=<dir>] [--out=design.pdb|.cif]\n"
                      "         [--designs=N] [--seed=N] [--metrics=<file.json>]\n"
                      "         [--dump-sample=<dir>] [--refold[=af3|af2]] [--recycles=N] [--repeat=N]\n"
-                     "         [--no-insertion] [--fast|--exact] [--mem] [--profile]\n"
--- 
-2.54.0 (Apple Git-157)
-
+                     "         [--no-insertion] [--exact] [--mem] [--profile]\n"

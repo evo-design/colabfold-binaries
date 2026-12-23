@@ -40,8 +40,9 @@ in their own code (`--save-pde`) is one patch a side, with the same name and the
   (`PERSONAL_PATH` in `tests/test_tarball.py`), nor the build machine's home, toolchain or checkout. nvlink
   records its `-L` paths for `sm_100`+, which is why `build.sh` runs the toolchain through
   `/tmp/colabfold-binaries-build/toolchain-<variant>-<platform>`.
-- **Reproducible GPU code.** Two machines building one commit write byte-identical cubins: `0002` compiles
-  unsplit, and `build.sh` builds in the fixed `/tmp/colabfold-binaries-build/`. The host code differs, so
+- **Reproducible GPU code.** Two machines building one commit write byte-identical cubins: upstream compiles
+  unsplit (`nvccsplit=1`, tested on the staged tree), and `build.sh` builds in the fixed
+  `/tmp/colabfold-binaries-build/`. The host code differs, so
   compare with `bash scripts/cubins.sh <tarball> <tarball or .cubins.txt>`, never by the tarball's checksum.
 - **Self-contained.** A host needs glibc 2.28 and the NVIDIA driver only: `lib/` bundles libstdc++, libgcc_s
   and libzstd, and DT_RPATH is exactly `$ORIGIN/../lib:$ORIGIN/../../nvidia/cublas/lib`.

@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.3
+
+- colabfold-cuda `f02dd10e7d1e` (was 704870d21d4a), colabfold-cpp `8ac497b13579`
+- colabfold-metal `6891dfd482d1` (was f44d58d127ff), colabfold-cpp `5a877db0958a`
+- Both ports move to their current tips: 102 commits on colabfold-cuda, 67 on colabfold-metal. What reaches
+  our backend: every model's weights now come from af3-any-model and a port takes `--weights=<dir>`;
+  Protenix-2, Mol-1 and OpenDDE take the stock 449-wide `target_feat`; a chain's trailing A3M insertions no
+  longer cross into the next chain; RF3's units are atomworks 3.0.4 and Boltz-2's template alignment is stock;
+  `--seed`, `--seeds` and `--samples` are read strictly, and a served job's `--seed` wins over the server's
+  `--seeds`; output chains are named by the job's ids; `--batch`, `--serve` and `--server` are on every port;
+  `--pair-by=species|taxid` and `--affinity=<chain>` are new.
+- `patches/cuda/0002` (`--split-compile 1`) is gone: upstream compiles in one piece on every build machine
+  (colabfold-cuda #110). The reproducibility test now reads that from the staged tree instead.
+- `patches/metal/0006` (a served fold refuses a flag it does not read) is gone: upstream refuses it in
+  `cf-af3`, `cf-af2` and `cf-ef2`.
+- `patches/metal/0001` grows a part it did not need before. Upstream stopped making the confidence head's PDE,
+  since nothing of its own reads it (colabfold-metal `39e3073`, after colabfold-cuda #81), which would have
+  left `--save-pde` writing an empty matrix. The head is made again when `--save-pde` asks for it and skipped
+  otherwise, so Metal answers the flag as CUDA does, and a fold that does not ask for it keeps upstream's
+  saving.
+
 ## 0.3.2
 
 - colabfold-cuda `704870d21d4a` (unchanged), colabfold-cpp `4e821d1eb3aa`

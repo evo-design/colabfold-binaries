@@ -1,28 +1,106 @@
-From 35eb2596cd173a031e9b5c74e3f46bd20a52d2c9 Mon Sep 17 00:00:00 2001
+From a6071d1e9e3a8a8ce408e905a535f4382d2fb7e7 Mon Sep 17 00:00:00 2001
 From: proto-tools <noreply@localhost>
-Date: Wed, 9 Dec 2026 21:29:03 -0800
+Date: Wed, 23 Dec 2026 12:00:00 -0800
 Subject: [PATCH] af3: --save-pde writes the PDE matrix beside the PAE
 
 ---
- af3/main.mm   | 10 ++++++----
- af3/output.h  |  3 ++-
- af3/output.mm |  8 +++++---
- 3 files changed, 13 insertions(+), 8 deletions(-)
+ af3/af3.h         |  1 +
+ af3/confidence.mm | 20 ++++++++++++++++----
+ af3/main.mm       | 13 ++++++++-----
+ af3/output.h      |  3 ++-
+ af3/output.mm     |  8 +++++---
+ 5 files changed, 32 insertions(+), 13 deletions(-)
 
+diff --git a/af3/af3.h b/af3/af3.h
+index 8abe9db..f2a326d 100644
+--- a/af3/af3.h
++++ b/af3/af3.h
+@@ -276,6 +276,7 @@ bool derivedSource(const std::string& name);     // a weight read only through a
+ bool halfWeight(const std::string& name, size_t elements);
+ void timeStages(bool on);     // --stages: the denoiser's stages timed, a sync between them
+ void reportStages();          // (and printed, after each batch of samples; nothing without --stages)
++extern bool SAVE_PDE;              // --save-pde: the confidence head makes the PDE, which nothing else reads
+ extern bool CHAI_SECOND_ORDER;     // --chai-second-order: chai-1's sampler as chai-lab writes it, two calls a step
+ 
+ // ---------------------------------------------------------------- the confidence head (confidence.mm)
+diff --git a/af3/confidence.mm b/af3/confidence.mm
+index f42ccc2..0f6b476 100644
+--- a/af3/confidence.mm
++++ b/af3/confidence.mm
+@@ -57,6 +57,8 @@ static void maskedGlobalNorm(float* x, const float* rowMask, size_t rows, int C,
+   run1d("af3_apply_norm", rows * C, ApplyNormArgs{x, stat, rows * C});
+ }
+ 
++bool SAVE_PDE = false;
++
+ ConfidenceOut confidenceHead(Trunk& t, const float* pseudoBeta, bool lastSample) {
+   const std::string P = "confidence";
+   int n = t.n, C = metaI(P + ".pairChannels"), Cs = metaI(P + ".singleChannels"), F = metaI(P + ".targetFeatWidth");
+@@ -194,13 +196,19 @@ ConfidenceOut confidenceHead(Trunk& t, const float* pseudoBeta, bool lastSample)
+     }
+   };
+   // The PDE (the distance-error head, its projection and expectation, and protenix2's and boltz2's symmetrised pair) is
+-  // not made: no output file or ranking reads it - the confidences carry the PAE, pLDDT, pTM and ipTM (colabfold-cuda
+-  // #81). The PAE's own LayerNorm is still taken beside the PDE's where the two share a read (the same arithmetic).
++  // made only for --save-pde: nothing else reads it - the confidences carry the PAE, pLDDT, pTM and ipTM (colabfold-cuda
++  // #81). Without it the PAE's own LayerNorm is still taken beside the PDE's where the two share a read (the same
++  // arithmetic). cuda/af3 makes it on every fold, so a job that asks for it is answered the same on both.
++  float* pde = SAVE_PDE ? scratch<float>("conf.pde", pairs) : nullptr;
+   float* pae = scratch<float>("conf.pae", pairs);
+   bool preSym = flag("trunk.dialect.preSymmetrisedPde");
+   if (hasW(P + ".interHalfDistanceLogits") && !preSym) die("split PDE heads need the pre-symmetrised PDE");
+   half* lnPae = nullptr;
+-  if (!preSym && hasW(P + ".logitsLnScale") && hasW(P + ".paeLogitsLnScale")) {
++  if (SAVE_PDE && preSym) {   // symmetrised BEFORE the projection: LN(z + z^T) W (protenix2, boltz2); AF3 adds the transpose after
++    float* sym = scratch<float>("conf.sym", pairs * C);
++    run1d("af3_symmetrise", (C & 3) ? pairs * C : pairs * (C >> 2), SymmetriseArgs{pair, zh, sym, (uint)n, (uint)C, 1.f, 0});
++    head(sym, nullptr, "logitsLn", "leftHalfDistanceLogits", "interHalfDistanceLogits");
++  } else if (!preSym && hasW(P + ".logitsLnScale") && hasW(P + ".paeLogitsLnScale")) {
+     half* dst = getLnPair();
+     lnPae = scratch<half>("conf.lnPae", pairs * C);
+     if (zh)
+@@ -209,7 +217,10 @@ ConfidenceOut confidenceHead(Trunk& t, const float* pseudoBeta, bool lastSample)
+     else
+       layerNormDual(pair, dst, W(P + ".logitsLnScale"), W(P + ".logitsLnOffset"),
+                     lnPae, W(P + ".paeLogitsLnScale"), W(P + ".paeLogitsLnOffset"), pairs, C);
+-  }
++    if (SAVE_PDE) headFromLn(dst, "leftHalfDistanceLogits", "interHalfDistanceLogits");
++  } else if (SAVE_PDE) head(pair, zh, "logitsLn", "leftHalfDistanceLogits", "interHalfDistanceLogits");
++  if (SAVE_PDE)
++    run1d("af3_expectation", pairs, ExpectationArgs{logits, pde, t.pairMask, dCentres, nullptr, nullptr, pairs, (uint)NB, preSym ? 0u : (uint)n, 1.f, 0});
+   if (lnPae) headFromLn(lnPae, "paeLogits", "paeInterLogits");
+   else head(pair, zh, "paeLogitsLn", "paeLogits", "paeInterLogits");
+   ConfidenceOut out;
+@@ -317,6 +328,7 @@ ConfidenceOut confidenceHead(Trunk& t, const float* pseudoBeta, bool lastSample)
+     out.plddt.swap(ranked);
+   }
+   out.pae = download(pae, pairs);
++  if (SAVE_PDE) out.pde = download(pde, pairs);
+   const float* mask = M.hostF("batch.predDenseAtomMask");
+   double sum = 0, count = 0;
+   for (size_t i = 0; i < out.plddt.size(); ++i) if (mask[i]) { sum += out.plddt[i]; count += 1; }
 diff --git a/af3/main.mm b/af3/main.mm
-index 22e481d..0fc9b11 100644
+index c4f2420..0d69504 100644
 --- a/af3/main.mm
 +++ b/af3/main.mm
-@@ -81,7 +81,7 @@ void offer(const float* device, int step) {
+@@ -83,7 +83,7 @@ void offer(const float* device, int step) {
    std::string out = "fold.pdb", seedsArg, frames;
    double recycleTolerance = 0;
    int steps = 200, recycles = 3, samples = 1, msaCap = 1024;
 -  uint64_t seed = 42; bool seedGiven = false, msaGiven = false;
 +  uint64_t seed = 42; bool seedGiven = false, msaGiven = false, savePde = false;
- };
- 
- // OpenDDE's head on the RESIDUES, as native OpenDDE v1 runs it (pair_output_space "residue": select_pair_output_branch
-@@ -341,7 +341,7 @@ int foldInput(const std::string& dir, Options o) {
+   bool saveDistogram = false;   // --save-distogram: <stem>_distogram.npy, as AlphaFold 3's --save_distogram writes it
+   // --save-embeddings: <stem>_single_embeddings.npy and _pair_embeddings.npy, the trunk's final single (tokens x Cs) and
+   // pair (tokens x tokens x C), as AlphaFold 3's --save_embeddings writes them; --embeddings-only: those and no fold
+@@ -149,6 +149,7 @@ ConfidenceOut structuralConfidence(Structural& st, const float* coords, std::vec
+ static const double OPENDDE_STRUCTURAL_FACTOR = 6;    // (OpenDDE: per byte of the structural f32 pair - foldInput)
+ int foldInput(const std::string& dir, Options o) {
+   double t0 = now();
++  SAVE_PDE = o.savePde;   // (the confidence head reads it; a served job sets its own)
+   M.loadInput(dir);
+   setOutputInput(dir);
+   int n = (int)M.meta("batch.tokens"), dense = metaI("batch.dense");
+@@ -372,7 +373,7 @@ int foldInput(const std::string& dir, Options o) {
          std::vector<size_t> order;
          try { order = writeStructure(path, xk, ck.plddt.data()); }        // (writeCif throws on a file it cannot open)
          catch (const std::exception& e) { die("%s", e.what()); }
@@ -31,7 +109,7 @@ index 22e481d..0fc9b11 100644
          printf("  seed %llu sample %d: mean pLDDT %.2f  pTM %.4f  ipTM %.4f  ranking %.4f -> %s\n", (unsigned long long)sd, sk,
                 ck.meanPlddt, ck.ptm, ck.iptm, score, path.c_str());
          char row[96]; snprintf(row, sizeof row, "%llu,%d,%.17g", (unsigned long long)sd, sk, score);
-@@ -370,7 +370,7 @@ int foldInput(const std::string& dir, Options o) {
+@@ -405,7 +406,7 @@ int foldInput(const std::string& dir, Options o) {
    std::vector<size_t> order;
    try { order = writeStructure(o.out, bestX, best.plddt.data()); }
    catch (const std::exception& e) { die("%s", e.what()); }
@@ -40,31 +118,40 @@ index 22e481d..0fc9b11 100644
    printf("mean pLDDT %.2f  pTM %.4f  ipTM %.4f  -> %s\n", best.meanPlddt, best.ptm, best.iptm, o.out.c_str());
    printf("fold: trunk %.1f ms (%d passes), diffusion %.1f ms (%d steps x %d), confidence %.1f ms, total %.1f ms\n", trunkMs,
           passesRun, diffMs, o.steps, runsAll, confMs, ms(t0));
-@@ -457,6 +457,7 @@ int foldMain(int argc, char** argv) {
+@@ -494,6 +495,7 @@ int foldMain(int argc, char** argv) {
      else if (!strcmp(a, "--no-fp8")) {}                    // (Apple GPUs have no FP8: nothing to turn off)
      else if (!strcmp(a, "--stages")) timeStages(true);     // the denoiser's stages timed, a sync between them
      else if (!strcmp(a, "--chai-second-order")) CHAI_SECOND_ORDER = true;     // chai-lab's two calls a step
 +    else if (!strcmp(a, "--save-pde")) o.savePde = true;   // the PDE matrix into <stem>_confidences.json
-     else { fprintf(stderr, "unknown flag %s\n", a); return 1; }
-   }
-   if (bundleDir.empty() || family.empty()) { fprintf(stderr, "--bundle=<dir> --family=<model>\n"); return 1; }
-@@ -492,7 +493,7 @@ int foldMain(int argc, char** argv) {
+     else if (!strcmp(a, "--save-distogram")) o.saveDistogram = true;
+     else if (!strcmp(a, "--save-embeddings")) o.saveEmbeddings = true;
+     else if (!strcmp(a, "--embeddings-only")) o.saveEmbeddings = o.embeddingsOnly = true;
+@@ -541,7 +543,7 @@ int foldMain(int argc, char** argv) {
    }
    if (!serveDir.empty()) {
      // the job's flags: --out, --samples, --steps, --update, --schedule, --no-churn, --sigma-max, --frames, --recycles, --seed,
--    // --seeds, --chai-second-order
-+    // --seeds, --chai-second-order, --save-pde
-     const Options o0 = o; const SamplerOptions s0 = SAMPLER; const bool secondOrder0 = CHAI_SECOND_ORDER;
+-    // --seeds, --chai-second-order, --save-distogram, --save-embeddings, --motif
++    // --seeds, --chai-second-order, --save-distogram, --save-embeddings, --motif, --save-pde
+     const Options o0 = o; const SamplerOptions s0 = SAMPLER; const bool secondOrder0 = CHAI_SECOND_ORDER; const std::string draw0 = MSA_DRAW;
      serveJobs("af3", serveDir, [&](const std::string& input, const std::vector<std::string>& flags) {
-       Options j = o0; SAMPLER = s0; CHAI_SECOND_ORDER = secondOrder0; bool badFlag = false; j.out = "fold.pdb"; j.frames.clear();
-@@ -513,6 +514,7 @@ int foldMain(int argc, char** argv) {
-         else if (!strncmp(a, "--seed=", 7)) { j.seed = strtoull(a + 7, nullptr, 10); j.seedGiven = true; }
-         else if (!strncmp(a, "--seeds=", 8)) j.seedsArg = a + 8;
+       Options j = o0; SAMPLER = s0; CHAI_SECOND_ORDER = secondOrder0; MSA_DRAW = draw0; bool badFlag = false; j.out = "fold.pdb"; j.frames.clear();
+@@ -564,6 +566,7 @@ int foldMain(int argc, char** argv) {
          else if (!strcmp(a, "--chai-second-order")) CHAI_SECOND_ORDER = true;
+         else if (!strcmp(a, "--save-distogram")) j.saveDistogram = true;
+         else if (!strcmp(a, "--save-embeddings")) j.saveEmbeddings = true;
 +        else if (!strcmp(a, "--save-pde")) j.savePde = true;
-       }
-       if (badFlag) return 1;               // (the job fails; the server stays up)
-       if (jAf3 && jModel) { fprintf(stderr, "--af3-defaults and --defaults are two settings: give one\n"); return 1; }
+         else if (!strncmp(a, "--msa-draw=", 11)) {     // (as the command's, but a bad one fails the job, not the server)
+           MSA_DRAW = a + 11;
+           if (MSA_DRAW != "slot" && MSA_DRAW != "pass" && MSA_DRAW != "once" && MSA_DRAW != "prefix") {
+@@ -575,7 +578,7 @@ int foldMain(int argc, char** argv) {
+         else {     // 🔴 refused by name: a flag this loop did not know folded as though it were not there
+           fprintf(stderr, "%s: not a flag a served fold takes - a job sets the fold's own settings (--out, --samples, "
+                           "--steps, --af3-defaults, --defaults, the sampler's, --sigma-max, --frames, --recycles, "
+-                          "--recycle-tolerance, --seed, --seeds, --chai-second-order, --save-distogram, --save-embeddings, --msa-draw); the rest are the "
++                          "--recycle-tolerance, --seed, --seeds, --chai-second-order, --save-distogram, --save-embeddings, --save-pde, --msa-draw); the rest are the "
+                           "server's, given when it starts\n", a);
+           return 1;
+         }
 diff --git a/af3/output.h b/af3/output.h
 index ded7256..56af792 100644
 --- a/af3/output.h
@@ -80,7 +167,7 @@ index ded7256..56af792 100644
  double rankingScore(double ptm, double iptm, const Scores& s);
  // the family's ipTM: protenix's (protenix2, mol1) is 0 for one chain where AF3's is undefined (scores.cuh)
 diff --git a/af3/output.mm b/af3/output.mm
-index 94c4feb..55ac798 100644
+index a6f5a55..1cf6d43 100644
 --- a/af3/output.mm
 +++ b/af3/output.mm
 @@ -88,7 +88,8 @@
@@ -93,7 +180,7 @@ index 94c4feb..55ac798 100644
                        double iptm, double ranking, double meanPlddt, bool hasClashed, double fractionDisorder) {
    std::string stem = pdbPath.size() > 4 && (pdbPath.substr(pdbPath.size() - 4) == ".pdb" || pdbPath.substr(pdbPath.size() - 4) == ".cif")
      ? pdbPath.substr(0, pdbPath.size() - 4) : pdbPath;
-@@ -118,6 +119,7 @@ void writeConfidences(const std::string& pdbPath, const std::vector<size_t>& ord
+@@ -115,6 +116,7 @@ void writeConfidences(const std::string& pdbPath, const std::vector<size_t>& ord
    j += "],\n";
    if (!contact.empty()) { j += " \"contact_probs\": "; matrix(contact); j += ",\n"; }
    j += " \"pae\": "; matrix(pae);
@@ -101,7 +188,7 @@ index 94c4feb..55ac798 100644
    j += ",\n \"token_chain_ids\": [";
    for (int i = 0; i < n; ++i) { if (i) j += ", "; j += "\"" + chainId(asym[i]) + "\""; }
    j += "],\n \"token_res_ids\": [";
-@@ -218,8 +220,8 @@ void writeConfidences(const std::string& pdbPath, const std::vector<size_t>& ord
+@@ -217,8 +219,8 @@ void writeConfidences(const std::string& pdbPath, const std::vector<size_t>& ord
    return af3out::writeStructure(path, x, bfactors);
  }
  void writeConfidenceFiles(const std::string& path, const std::vector<size_t>& order, int n, int dense, const ConfidenceOut& c,
@@ -112,6 +199,3 @@ index 94c4feb..55ac798 100644
                             s.disordered);
  }
  Scores structureScores(const std::vector<float>& x) {
--- 
-2.54.0 (Apple Git-157)
-
