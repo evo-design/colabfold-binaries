@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.4
+
+- colabfold-cuda `638d11975f50` (was f02dd10e7d1e), colabfold-cpp `4e221881fc27`
+- colabfold-metal `295de4b2ebc6` (was 6891dfd482d1), colabfold-cpp `5a877db0958a`
+- colabfold-cuda moves 77 commits, colabfold-metal 2. Metal's two change its Python tools and drop unused structs,
+  so its ports fold as 0.3.3's do, and it does not have what follows. On CUDA:
+  - Refused by name instead of dropped or misread: a malformed numeric flag, a job field a model cannot take, a key
+    given twice, a misplaced modification, a broken template or alignment, and `cyclicChains` where a model has no
+    support for it. An explicit null is an absent field.
+  - Folds that can differ from 0.3.3's: RoseTTAFold3's and Chai-1's ranking and clash scores follow their own code;
+    a job's conformers are drawn at its own seed; an amino acid with no CCD parent (PXZ) is UNK; a query-only
+    alignment gives Protenix-2 and Mol-1 one row, not two; metal bonds, crosslinks, mmCIF templates and per-copy
+    AlphaFold 2 alignments are read correctly in more cases. ESMFold2's `token_res_ids` are the structure's residue
+    numbers.
+  - A sample whose atoms are not finite, or an output cut short by a full disk, fails its job.
+  - New: cyclic chains, and `--model=openfold3`, `protenix1`, `helixfold3` (non-commercial weights) and `ofold`.
+- `patches/cuda/0001` (`--save-pde`) is regenerated against the new `af3.cu`: the same flag and output. `ofold` has
+  its own command line and does not take it.
+
 ## 0.3.3
 
 - colabfold-cuda `f02dd10e7d1e` (was 704870d21d4a), colabfold-cpp `8ac497b13579`
